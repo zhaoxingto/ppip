@@ -1,0 +1,83 @@
+@import './variables.css';
+@import './components.css';
+@import './erp-ui.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--background-gray);
+  color: var(--text-primary);
+}
+
+#app {
+  min-height: 100vh;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+: root .n-button {
+  border-radius: var(--radius-lg) !important;
+}
+
+.page {
+  padding: var(--spacing-xxl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  width: 100%;
+  background: var(--white);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-medium);
+}
+
+.card-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--spacing-md);
+  gap: var(--spacing-sm);
+}
+
+.modal-hint {
+  margin: 0 0 var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.table-card {
+  background: #fff;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-medium);
+  overflow: hidden;
+}
+
+.table-card :is(table, .n-data-table) {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.table-card :is(table, .n-data-table) thead {
+  background: #f8fafc;
+  color: #475569;
+}
+
+.table-card :is(table, .n-data-table) th,
+.table-card :is(table, .n-data-table) td {
+  border-bottom: 1px solid #edf2ff;
+}

@@ -1,0 +1,67 @@
+Metadata-Version: 2.4
+Name: saas-inventory-backend
+Version: 0.1.0
+Summary: Backend service for the multi-tenant SaaS inventory system.
+Author: Your Name
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: fastapi>=0.111.0
+Requires-Dist: uvicorn[standard]>=0.30.0
+Requires-Dist: pydantic[email]>=2.7.0
+Requires-Dist: pydantic-settings>=2.2.1
+Requires-Dist: python-dotenv>=1.0.1
+Requires-Dist: sqlalchemy>=2.0.30
+Requires-Dist: asyncpg>=0.29.0
+Requires-Dist: alembic>=1.13.1
+Requires-Dist: python-multipart>=0.0.9
+Requires-Dist: passlib[bcrypt]>=1.7.4
+Requires-Dist: bcrypt>=4.0.1
+Requires-Dist: python-jose[cryptography]>=3.3.0
+Provides-Extra: dev
+Requires-Dist: pytest>=8.2.0; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.23.0; extra == "dev"
+Requires-Dist: httpx>=0.27.0; extra == "dev"
+Requires-Dist: aiosqlite>=0.19.0; extra == "dev"
+Requires-Dist: ruff>=0.5.0; extra == "dev"
+Requires-Dist: black>=24.3b0; extra == "dev"
+
+﻿# SaaS Inventory Backend
+
+## 安装依赖
+```bash
+cd backend
+python -m venv .venv
+. .venv/Scripts/activate   # PowerShell 可使用 `.venv\Scripts\Activate.ps1`
+pip install --upgrade pip
+pip install -e .[dev]      # 开发模式安装，包含测试与代码检查工具
+```
+如需最小依赖，可改为 `pip install -e .`。
+
+## 环境配置
+- 将 `.env.example` 复制为 `.env` 并根据实际情况填写；默认配置使用本地 PostgreSQL（账号 `postgres` / 密码 `postgres`）连接 `saas_inventory` 库。
+- 如果尚未创建数据库，可执行：
+  ```bash
+  createdb saas_inventory
+  ```
+  或使用 `psql`/图形工具手动创建，并调整 `.env` 中的用户名、密码、端口。
+- 若暂时不使用 PostgreSQL，也可改用 SQLite：注释里的 `DATABASE_URL=sqlite+aiosqlite:///./data/dev.db`。
+
+## 运行服务
+```bash
+uvicorn app.main:app --reload
+```
+默认监听 `http://127.0.0.1:8000`。根路径 `GET /` 返回欢迎信息；`GET /api/v1/health` 可用于探活。
+
+## 运行测试
+```bash
+pytest
+```
+
+## 主要依赖说明
+- `fastapi`：Web 框架，提供接口路由与文档。
+- `uvicorn[standard]`：ASGI 服务器。
+- `pydantic` / `pydantic-settings` / `python-dotenv`：数据模型与配置加载。
+- `sqlalchemy` / `asyncpg` / `alembic`：数据库 ORM、异步驱动与迁移工具。
+- `passlib[bcrypt]`：密码哈希。
+- `python-jose[cryptography]`：JWT 生成与校验。
+- （dev）`pytest`、`pytest-asyncio`、`httpx`、`ruff`、`black`：测试与代码质量工具。
