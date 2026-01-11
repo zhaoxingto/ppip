@@ -69,7 +69,14 @@
                   </tr>
                   <tr v-for="item in editableMaterials" :key="item.id">
                     <td>
-                      <input v-model="item.material" placeholder="物料名称" />
+                      <n-select
+                        v-model:value="item.material"
+                        :options="materialOptions"
+                        placeholder="选择物料"
+                        clearable
+                        filterable
+                        @update:value="(val) => onMaterialChange(val, item)"
+                      />
                     </td>
                     <td>
                       <input v-model="item.totalRequired" type="number" min="0" step="0.01" />
@@ -104,14 +111,52 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import type { BomRequirement, Personnel, SalesOrder } from '../../types/production'
+import { basicSettingsApi } from '../../services/basicSettings'
 
 interface EditableMaterial {
   id: string
   material: string
   unit: string
   totalRequired: string
+}
+
+interface MaterialOption {
+  label: string
+  value: string
+  unit: string
+}
+
+const materialOptions = ref<MaterialOption[]>([])
+
+async function loadMaterialOptions() {
+  try {
+    const materials = await basicSettingsApi.listRawMaterialOptions()
+    const apiOptions = materials.map((m) => ({
+      label: m.name,
+      value: m.name,
+      unit: m.unit || '',
+    }))
+    const bomMaterials = new Map<string, { unit: string }>()
+    props.orders.forEach((order) => {
+      const bom = props.bomMap[order.productCode] ?? []
+      bom.forEach((item) => {
+        if (item.material && !bomMaterials.has(item.material)) {
+          bomMaterials.set(item.material, { unit: item.unit })
+        }
+      })
+    })
+    bomMaterials.forEach((info, name) => {
+      if (!apiOptions.some((opt) => opt.value === name)) {
+        apiOptions.push({ label: name, value: name, unit: info.unit })
+      }
+    })
+    materialOptions.value = apiOptions
+  } catch (e) {
+    console.error('加载原料库失败', e)
+    materialOptions.value = []
+  }
 }
 
 const props = defineProps<{
@@ -127,7 +172,7 @@ const emit = defineEmits<{
 }>()
 
 const editableMaterials = reactive<EditableMaterial[]>([])
-const selectedPersonnelId = reactive<{ value: string }>({ value: '' })
+const selectedPersonnelId = ref('')
 
 const totalQuantity = computed(() => props.orders.reduce((sum, order) => sum + order.quantity, 0))
 
@@ -137,9 +182,22 @@ const productSummary = computed(() =>
     .join('；'),
 )
 
-const topMaterials = computed(() => editableMaterials.slice(0, 3).map((item) => `${item.material} (${item.totalRequired}${item.unit})`))
+const topMaterials = computed(() =>
+  editableMaterials.slice(0, 3).map((item) => `${item.material} (${item.totalRequired || 0}${item.unit})`)
+)
 
-const canSubmit = computed(() => Boolean(selectedPersonnelId.value && editableMaterials.some((item) => item.material.trim() && Number(item.totalRequired) > 0)))
+const canSubmit = computed(() => {
+  const hasPersonnel = Boolean(selectedPersonnelId.value)
+  const hasValidMaterial = editableMaterials.some((item) => {
+    const qty = Number(item.totalRequired) || 0
+    return item.material.trim() && qty > 0
+  })
+  return hasPersonnel && hasValidMaterial
+})
+
+onMounted(() => {
+  loadMaterialOptions()
+})
 
 watch(
   () => props.orders,
@@ -190,6 +248,17 @@ function removeMaterial(id: string) {
   const index = editableMaterials.findIndex((item) => item.id === id)
   if (index >= 0) {
     editableMaterials.splice(index, 1)
+  }
+}
+
+function onMaterialChange(value: string | null, item: EditableMaterial) {
+  if (!value) {
+    item.unit = ''
+    return
+  }
+  const option = materialOptions.value.find((opt) => opt.value === value)
+  if (option) {
+    item.unit = option.unit
   }
 }
 
@@ -338,6 +407,10 @@ td input {
   border: 1px solid #d1d5db;
   border-radius: 8px;
   padding: 8px;
+}
+
+td :deep(.n-select) {
+  --n-height: 36px;
 }
 
 .empty-cell {
