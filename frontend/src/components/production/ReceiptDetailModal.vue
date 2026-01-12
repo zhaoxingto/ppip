@@ -11,7 +11,7 @@
             <p><strong>对应加工单：</strong> {{ receipt.woId }}</p>
             <p><strong>生成日期：</strong> {{ receipt.receiptDate }}</p>
             <p><strong>入库数量：</strong> {{ receipt.totalQuantity }} 件</p>
-            <p><strong>状态：</strong> 待仓库确认</p>
+            <p><strong>状态：</strong> {{ receipt.status === 'confirmed' ? '已入库' : '待入库' }}</p>
           </div>
           <section>
             <h4>产品概要</h4>

@@ -28,6 +28,7 @@ export interface MaterialRequirement {
 }
 
 export interface ProcessingOrder {
+  productionId: string
   woId: string
   orderIds: string[]
   totalQuantity: number
@@ -53,4 +54,5 @@ export interface InventoryReceipt {
   productSummary: string
   receiptDate: string
   notes: string
+  status: 'pending' | 'confirmed'
 }

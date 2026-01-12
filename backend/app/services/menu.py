@@ -15,6 +15,7 @@ CORE_MENU = [
         icon='cart-outline',
         children=[
             MenuItem(name='production-bom', title='BOM 管理', path='/production/bom'),
+            MenuItem(name='production-receipts', title='入库确认', path='/production/receipts'),
         ],
     ),
     MenuItem(name='inventory', title='库存管理', path='/inventory', icon='cube-outline'),

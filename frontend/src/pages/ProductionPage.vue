@@ -17,7 +17,7 @@
           </div>
           <div>
             <span>待确认入库单</span>
-            <strong>{{ inventoryReceipts.length }}</strong>
+            <strong>{{ pendingReceiptsCount }}</strong>
           </div>
         </div>
       </section>
@@ -76,6 +76,7 @@ import ProcessingOrderModal from '../components/production/ProcessingOrderModal.
 import ProgressReportModal from '../components/production/ProgressReportModal.vue'
 import ReceiptDetailModal from '../components/production/ReceiptDetailModal.vue'
 import { ordersApi } from '../services/orders'
+import { productionApi, type ProductionOrderResponse, type ProductionReceiptResponse } from '../services/production'
 import type {
   InventoryReceipt,
   MaterialRequirement,
@@ -126,6 +127,7 @@ const activeReceipt = ref<InventoryReceipt | null>(null)
 const notification = ref<{ type: 'success' | 'error'; message: string } | null>(null)
 
 const pendingOrdersCount = computed(() => salesOrders.value.filter((item) => item.status === 'pending').length)
+const pendingReceiptsCount = computed(() => inventoryReceipts.value.filter((item) => item.status !== 'confirmed').length)
 
 const filteredSalesOrders = computed(() => {
   const keyword = searchTerm.value.trim().toLowerCase()
@@ -183,6 +185,77 @@ function loadBomData() {
   bomData.value = buildBomMapFromStorage()
 }
 
+function formatDate(value?: string | null) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('zh-CN')
+}
+
+function mapMaterials(materials: ProductionOrderResponse['materials']): MaterialRequirement[] {
+  return (materials || []).map((item, index) => ({
+    id: `material-${index}`,
+    material: item.material,
+    unit: item.unit ?? '',
+    totalRequired: Number(item.total_required ?? 0),
+  }))
+}
+
+function mapProductionOrder(order: ProductionOrderResponse): ProcessingOrder {
+  return {
+    productionId: order.production_id,
+    woId: order.wo_number,
+    orderIds: order.order_numbers ?? [],
+    totalQuantity: Number(order.total_quantity ?? 0),
+    materials: mapMaterials(order.materials),
+    customerSummary: order.customer_summary ?? '',
+    productSummary: order.product_summary ?? '',
+    creationDate: formatDate(order.created_at),
+    scheduledStart: formatDate(order.scheduled_start),
+    scheduledEnd: formatDate(order.scheduled_end),
+    status: order.status === 'completed' ? 'completed' : 'in-progress',
+    analysis: order.analysis ?? '',
+    personnel: order.personnel_name || order.personnel_id ? {
+      id: order.personnel_id ?? '',
+      name: order.personnel_name ?? '',
+    } : undefined,
+    progress: Number(order.progress ?? 0),
+    completedPieces: Number(order.completed_pieces ?? 0),
+    lastReportDate: order.last_report_at ? formatDate(order.last_report_at) : '--',
+    progressNote: order.progress_note ?? '',
+  }
+}
+
+function mapReceipt(receipt: ProductionReceiptResponse): InventoryReceipt {
+  return {
+    receiptId: receipt.receipt_number,
+    woId: receipt.wo_number,
+    totalQuantity: Number(receipt.total_quantity ?? 0),
+    productSummary: receipt.product_summary ?? '',
+    receiptDate: formatDate(receipt.receipt_date),
+    notes: receipt.notes ?? '',
+    status: receipt.status === 'confirmed' ? 'confirmed' : 'pending',
+  }
+}
+
+async function loadProcessingOrders() {
+  try {
+    const list = await productionApi.listProductionOrders()
+    processingOrders.value = list.map(mapProductionOrder)
+  } catch {
+    showToast('error', '加载加工单失败')
+  }
+}
+
+async function loadReceipts() {
+  try {
+    const list = await productionApi.listProductionReceipts()
+    inventoryReceipts.value = list.map(mapReceipt)
+  } catch {
+    showToast('error', '加载入库单失败')
+  }
+}
+
 async function loadOrders() {
   ordersLoading.value = true
   try {
@@ -199,7 +272,7 @@ async function loadOrders() {
           productName: item.product_name || '未命名商品',
           quantity: Number(item.quantity ?? 0),
           neededBy: order.order_date ? order.order_date.slice(0, 10) : '',
-          status: ['finished', 'fulfilled', 'completed'].includes(order.order_status) ? 'processed' : 'pending',
+          status: order.order_status === 'pending' ? 'pending' : 'processed',
         })
       })
     })
@@ -225,39 +298,41 @@ function openGenerateModal() {
   showGenerateModal.value = true
 }
 
-function handleConfirmProduction(payload: {
+async function handleConfirmProduction(payload: {
   totalQuantity: number
   materials: MaterialRequirement[]
   summary: string
   personnel: { id: string; name: string }
   analysis: string
 }) {
-  const woId = `PO-${String(processingOrders.value.length + 1).padStart(3, '0')}`
-  const newOrder: ProcessingOrder = {
-    woId,
-    orderIds: selectedOrders.value.map((order) => order.orderNumber),
-    totalQuantity: payload.totalQuantity,
-    materials: payload.materials,
-    customerSummary: selectedOrders.value.map((order) => order.customer).join(' / '),
-    productSummary: payload.summary,
-    creationDate: new Date().toLocaleDateString('zh-CN'),
-    scheduledStart: new Date().toLocaleDateString('zh-CN'),
-    scheduledEnd: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString('zh-CN'),
-    status: 'in-progress',
-    analysis: payload.analysis,
-    personnel: payload.personnel,
-    progress: 0,
-    completedPieces: 0,
-    lastReportDate: '—',
-    progressNote: '待开工',
+  try {
+    const scheduledStart = new Date()
+    const scheduledEnd = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    const created = await productionApi.createProductionOrder({
+      order_numbers: selectedOrders.value.map((order) => order.orderNumber),
+      total_quantity: payload.totalQuantity,
+      materials: payload.materials.map((item) => ({
+        material: item.material,
+        unit: item.unit,
+        total_required: Number(item.totalRequired) || 0,
+      })),
+      customer_summary: selectedOrders.value.map((order) => order.customer).join(' / '),
+      product_summary: payload.summary,
+      analysis: payload.analysis,
+      personnel_id: payload.personnel?.id ?? null,
+      personnel_name: payload.personnel?.name ?? null,
+      scheduled_start: scheduledStart.toISOString(),
+      scheduled_end: scheduledEnd.toISOString(),
+    })
+    const mapped = mapProductionOrder(created)
+    processingOrders.value = [mapped, ...processingOrders.value]
+    await loadOrders()
+    selectedOrderIds.value = []
+    showGenerateModal.value = false
+    showToast('success', `?????? ${mapped.woId}`)
+  } catch (error: any) {
+    showToast('error', error?.response?.data?.detail?.message?.zh ?? '???????')
   }
-  processingOrders.value = [newOrder, ...processingOrders.value]
-  salesOrders.value = salesOrders.value.map((order) =>
-    selectedOrderIds.value.includes(order.id) ? { ...order, status: 'processed' } : order,
-  )
-  selectedOrderIds.value = []
-  showGenerateModal.value = false
-  showToast('success', `已生成加工单 ${woId}`)
 }
 
 function openProgressModal(order: ProcessingOrder) {
@@ -270,36 +345,28 @@ function closeProgressModal() {
   showProgressModal.value = false
 }
 
-function handleProgressSubmit(payload: { woId: string; progress: number; completedPieces: number; note: string; complete: boolean }) {
-  processingOrders.value = processingOrders.value.map((order) => {
-    if (order.woId !== payload.woId) return order
-    const updated: ProcessingOrder = {
-      ...order,
+async function handleProgressSubmit(payload: { woId: string; progress: number; completedPieces: number; note: string; complete: boolean }) {
+  if (!activeProcessingOrder.value) return
+  try {
+    const result = await productionApi.updateProductionProgress(activeProcessingOrder.value.productionId, {
       progress: payload.progress,
-      completedPieces: payload.completedPieces,
-      progressNote: payload.note,
-      lastReportDate: new Date().toLocaleDateString('zh-CN'),
-      status: payload.complete ? 'completed' : order.status,
+      completed_pieces: payload.completedPieces,
+      note: payload.note,
+      complete: payload.complete,
+    })
+    const updated = mapProductionOrder(result.order)
+    processingOrders.value = processingOrders.value.map((order) =>
+      order.productionId === updated.productionId ? updated : order,
+    )
+    if (result.receipt) {
+      inventoryReceipts.value = [mapReceipt(result.receipt), ...inventoryReceipts.value]
     }
-    if (payload.complete) {
-      generateReceipt(updated)
-    }
-    return updated
-  })
-  closeProgressModal()
-  showToast('success', '进度已更新')
-}
-
-function generateReceipt(order: ProcessingOrder) {
-  const receipt: InventoryReceipt = {
-    receiptId: `IR-${String(inventoryReceipts.value.length + 1).padStart(3, '0')}`,
-    woId: order.woId,
-    totalQuantity: order.totalQuantity,
-    productSummary: order.productSummary,
-    receiptDate: new Date().toLocaleDateString('zh-CN'),
-    notes: `根据加工单 ${order.woId} 完成的 ${order.totalQuantity} 件产品入库。`,
+    showToast('success', '?????')
+  } catch {
+    showToast('error', '??????')
+  } finally {
+    closeProgressModal()
   }
-  inventoryReceipts.value = [receipt, ...inventoryReceipts.value]
 }
 
 function openReceiptDetail(receipt: InventoryReceipt) {
@@ -322,6 +389,8 @@ function showToast(type: 'success' | 'error', message: string) {
 onMounted(() => {
   loadBomData()
   loadOrders()
+  loadProcessingOrders()
+  loadReceipts()
 })
 </script>
 

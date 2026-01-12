@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import List, Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -291,6 +291,61 @@ class OrderItem(Base):
 
     order: Mapped[Order] = relationship(back_populates="items")
     tenant: Mapped[Tenant] = relationship()
+
+
+class ProductionOrder(Base):
+    __tablename__ = "production_orders"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "wo_number", name="uq_production_orders_tenant_wo_number"),
+    )
+
+    production_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"))
+    wo_number: Mapped[str] = mapped_column(String(64), nullable=False, comment="加工单号")
+    status: Mapped[str] = mapped_column(String(32), default="in-progress", nullable=False, comment="状态")
+    order_numbers: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False, comment="关联订单号")
+    materials: Mapped[list[dict]] = mapped_column(JSON, default=list, nullable=False, comment="物料需求")
+    total_quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False, comment="总产量")
+    customer_summary: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, comment="客户汇总")
+    product_summary: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, comment="产品汇总")
+    analysis: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, comment="排产分析")
+    personnel_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, comment="负责人ID")
+    personnel_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, comment="负责人")
+    scheduled_start: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, comment="计划开始")
+    scheduled_end: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, comment="计划结束")
+    progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="进度")
+    completed_pieces: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False, comment="完成数量")
+    last_report_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, comment="最后反馈时间")
+    progress_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, comment="进度备注")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    tenant: Mapped[Tenant] = relationship()
+
+
+class ProductionReceipt(Base):
+    __tablename__ = "production_receipts"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "receipt_number", name="uq_production_receipts_tenant_receipt_number"),
+    )
+
+    receipt_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"))
+    production_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("production_orders.production_id", ondelete="CASCADE")
+    )
+    receipt_number: Mapped[str] = mapped_column(String(64), nullable=False, comment="入库单号")
+    status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, comment="入库状态")
+    total_quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False, comment="入库数量")
+    product_summary: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, comment="产品汇总")
+    receipt_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, comment="入库日期")
+    notes: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, comment="备注")
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, comment="确认入库时间")
+    confirmed_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, comment="确认人")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    tenant: Mapped[Tenant] = relationship()
+    production_order: Mapped[ProductionOrder] = relationship()
 
 
 class SystemSetting(Base):

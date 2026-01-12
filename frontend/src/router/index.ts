@@ -46,6 +46,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/production/receipts',
+    name: 'production-receipts',
+    component: () => import('../pages/ProductionReceiptConfirmPage.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/finance',
     name: 'finance',
     component: () => import('../pages/FinancePage.vue'),
